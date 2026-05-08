@@ -1,0 +1,240 @@
+#include <Arduino.h>
+#include <FastLED.h>
+
+#define DATA_PIN 6
+#define CHIPSET WS2812B
+#define num_led 200
+#define COLOR_ORDER GRB
+#define VOLTS 5
+#define MAX_AMPS 500
+#define BRIGHTNESS 100
+
+#define UP_BUTTON 4
+#define DOWN_BUTTON 3
+
+#define WIDTH 20
+#define HEIGHT 10
+
+CRGB led[num_led];
+
+int getIndex(int x, int y) {
+  if (y % 2 == 0) {
+    return y * WIDTH + x;
+  } else {
+    return y * WIDTH + (WIDTH - 1 - x);
+  }
+}
+
+
+void setup() {
+  FastLED.addLeds<CHIPSET, DATA_PIN, COLOR_ORDER>(led, num_led);
+  FastLED.setMaxPowerInVoltsAndMilliamps(VOLTS, MAX_AMPS);
+  FastLED.setBrightness(BRIGHTNESS);
+  FastLED.clear();
+  FastLED.show();
+
+  pinMode(UP_BUTTON, INPUT_PULLUP);
+  pinMode(DOWN_BUTTON, INPUT_PULLUP);
+  Serial.begin(9600);
+
+  randomSeed(analogRead(A0));
+}
+
+//game entities structure------------------
+
+//player------------------
+struct player{
+  int x[4];
+  int y[4];
+  bool alive;
+};
+
+player ship ={
+  {18,19,19,19},
+  {4,4,5,3},
+  true
+};
+
+//bullets control-----------
+
+#define MAX_BULLETS 10
+
+struct Bullet {
+  int x;
+  int y;
+  bool active;
+};
+
+Bullet bullets[MAX_BULLETS];
+
+void fireBullet() {
+  for(int i = 0; i < MAX_BULLETS; i++) {
+    if(!bullets[i].active) {
+      bullets[i].x = ship.x[0];
+      bullets[i].y = ship.y[0];  // just above nose
+      bullets[i].active = true;
+      break;
+    }
+  }
+}
+
+unsigned long lastShot = 0;
+int fireDelay = 30;   // fire every 200ms
+
+void updateBullets() {
+  for(int i = 0; i < MAX_BULLETS; i++) {
+    if(bullets[i].active) {
+      bullets[i].x--;
+
+      if(bullets[i].x <= 0) {
+        bullets[i].active = false;
+      }
+    }
+  }
+}
+
+void drawBullets() {
+  for(int i = 0; i < MAX_BULLETS; i++) {
+    if(bullets[i].active) {
+      int index = getIndex(bullets[i].x, bullets[i].y);
+      led[index] = CRGB::Red;
+    }
+  }
+}
+
+//enemies-----------------------------------------------
+
+#define MAX_ENEMIES 10
+
+struct Enemies{
+  int enm_x; int enm_y;
+  bool alive;
+};
+
+Enemies enemies[MAX_ENEMIES];
+
+void spawn_enemy(){
+  for(int i=0; i<MAX_ENEMIES; i++){
+    int spawn_point = random(1, 9);
+
+    if(!enemies[i].alive){
+      enemies[i].enm_x = 0;
+      enemies[i].enm_y = spawn_point;
+      enemies[i].alive = true;
+      break;
+    }
+  }
+}
+
+void update_enemy(){
+  for(int i=0; i<MAX_ENEMIES; i++){
+    if(enemies[i].alive && enemies[i].enm_x<19){
+      enemies[i].enm_x++;
+
+      for(int b=0; b<MAX_BULLETS; b++){
+        if(bullets[b].active){
+          if(bullets[b].x==enemies[i].enm_x && bullets[b].y==enemies[i].enm_y){
+            enemies[i].alive = false;
+            Serial.println("enemy destroyed");
+            break;
+          }
+        }
+      }
+
+    }
+    else enemies[i].alive = false;
+
+  }
+}
+
+unsigned long last_enemy_moved = 0;
+int enemy_speed = 60;
+
+void render_enemy(){
+  for(int i=0; i<MAX_ENEMIES; i++){
+    if(enemies[i].alive){
+      int index = getIndex(enemies[i].enm_x, enemies[i].enm_y);
+
+      led[index] = CRGB::Purple;
+    }
+  }
+}
+
+unsigned long last_enemy_spawn = 0;
+int enemy_spawnrate = 500;
+
+//player controls-----------------------
+void load_player(){
+  for(int i=0; i<4; i++){
+    int index = getIndex(ship.x[i], ship.y[i]);
+
+    led[index] = CRGB::Green;
+  }
+}
+
+void moveUp(){
+  if(ship.y[2]<19){
+    for(int i=0; i<4; i++){
+      ship.y[i]++;
+    }
+  }
+}
+void moveDown(){
+  if(ship.y[3]>0){
+    for(int i=0; i<4; i++){
+      ship.y[i]--;
+    }
+  }
+}
+
+//button controls-------------------------------------
+void readInput() {
+  if(digitalRead(UP_BUTTON) == LOW ) {
+    moveUp();
+  }
+  if(digitalRead(DOWN_BUTTON) == LOW) {
+    moveDown();
+  }
+}
+
+
+unsigned long lastFrame = 0;
+int frameDelay = 20;
+
+void loop(){
+
+  // if(millis()-lastFrame>=frameDelay){
+  //   lastFrame = millis();
+
+  //   FastLED.clear();
+  //   readInput();
+  //   load_player();
+
+  //   if(millis()-last_enemy_spawn >= enemy_spawnrate){
+  //     last_enemy_spawn = millis();
+  //     spawn_enemy();
+  //   }
+
+  //   if(millis() - lastShot >= fireDelay){
+  //     lastShot = millis();
+  //     fireBullet();
+  //   }
+  //   updateBullets();
+
+  //   if(millis()-last_enemy_moved>=enemy_speed){
+  //     last_enemy_moved = millis();
+  //     update_enemy();
+  //   }
+    
+  //   drawBullets();
+  //   render_enemy();
+
+  //   FastLED.show();
+  // }
+
+  for(int i=0; i<200; i++){
+    led[i] = CRGB::Red;
+  }
+  FastLED.show();
+
+}
